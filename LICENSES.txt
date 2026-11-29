@@ -1,0 +1,7 @@
+NEARVOLT EV CEO demonstration — synthetic data only. No production authentication, API or data.
+3D model models/ev-concept.glb: "Car Concept" from Khronos glTF Sample Assets, (c) 2024 Darmstadt Graphics Group GmbH, artist Eric Chadwick,
+  based on a CC0 model by Unity Fan. Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified by the NEARVOLT project (logos removed, recoloured, compressed).
+Fonts: Unbounded, Instrument Sans — SIL Open Font License 1.1.
+Libraries: three.js (MIT), GSAP 3 (GreenSock standard no-charge licence).
+All other illustrations, icons, charts and the VOLT mascot: original project artwork.
+EV catalogue and VOLT knowledge: NEARVOLT research data, already published with the admin console; sources listed per record.
