@@ -1,0 +1,20 @@
+{
+  "name": "nearvolt-ev-admin",
+  "version": "4.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/unit.test.mjs",
+    "test:e2e": "node --test test/e2e.test.mjs"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright": "1.63.0"
+  }
+}

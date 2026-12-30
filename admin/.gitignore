@@ -1,0 +1,6 @@
+node_modules/
+dist-admin/
+.firebaserc
+.firebase/
+.env
+test-results/
