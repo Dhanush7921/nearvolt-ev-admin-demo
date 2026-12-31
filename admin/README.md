@@ -45,6 +45,10 @@ Anything outside production shows its name in a bar at the top.
 
 Use a separate account for staff work. The Android app cannot ask for an authenticator code, so an account with one can no longer sign in there.
 
+## Staging from your own computer
+
+One command publishes to `nearvolt-ev-v14-staging` and adds the first Super Admin. It needs Git, Node.js 22.12 or newer, and the staging key file. It refuses the key of any other project. Clone the two repositories next to each other as `dashboard` and `backend`, then in `dashboard/admin` run `node scripts/staging.mjs "C:\path\staging-key.json"`.
+
 ## Deploy
 
 GitHub > Actions > Deploy admin dashboard > Run workflow. Publish to staging first and try: sign-in with a code, one approval, one support answer, a report. The last step of the workflow checks the published page and the server; run it yourself with `node scripts/smoke.mjs https://dashboard https://api`.
