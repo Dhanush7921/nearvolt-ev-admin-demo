@@ -48,12 +48,14 @@ say(3, 'Publishing the closed database rules and the indexes');
 run(`${TOOLS} deploy --only firestore --project ${PROJECT} --non-interactive`, { cwd: backend });
 
 say(4, 'Finding the web app of the dashboard');
-const app = () => (ask(`apps:list WEB --project ${PROJECT}`) ?? []).find((a) => a.displayName === APP);
+// A web app made by hand in the console has any name: the only one there is used, rather than making a second.
+const app = () => { const all = ask(`apps:list WEB --project ${PROJECT}`) ?? []; return all.find((a) => a.displayName === APP) ?? (all.length === 1 ? all[0] : undefined); };
 if (!app()) { console.log(`If it asks for a Hosting site, press Enter to accept "${PROJECT}".`); run(`${TOOLS} apps:create WEB "${APP}" --project ${PROJECT}`); }
-const appId = app()?.appId;
+const chosen = app(), appId = chosen?.appId;
 if (!/^[\w:]+$/.test(appId ?? '')) stop('The web app was not found after making it. Run this again.');
 const web = ask(`apps:sdkconfig WEB ${appId} --project ${PROJECT}`)?.sdkConfig;
 if (web?.projectId !== PROJECT) stop('Firebase did not give the settings of the web app. Run this again.');
+console.log(`Using the web app "${chosen.displayName ?? appId}". Its settings go to the build as environment variables and are not saved in a file.`);
 
 say(5, 'Building and publishing the dashboard');
 const settings = { ADMIN_ENVIRONMENT: 'staging', ADMIN_API_URL: API, ADMIN_FIREBASE_API_KEY: web.apiKey, ADMIN_FIREBASE_AUTH_DOMAIN: web.authDomain, ADMIN_FIREBASE_PROJECT_ID: web.projectId, ADMIN_FIREBASE_APP_ID: web.appId };
