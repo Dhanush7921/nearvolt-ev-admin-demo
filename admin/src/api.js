@@ -52,3 +52,13 @@ export const put = (path, body) => save('PUT', path, body);
 export const postQuiet = (path, body) => send('POST', path, body);
 /** For the session checks in auth.js, which handle every refusal themselves. */
 export const raw = (method, path) => once(method, path, undefined, false);
+/** The first read after a quiet spell. While the server starts, requests can fail at once with no usable answer, so ask again
+ *  for a while. A real answer from the server, a refusal included, is passed on at once. */
+export async function patient(path, { wait = 90_000, gap = 3000 } = {}) {
+  const until = Date.now() + wait;
+  for (;;) {
+    try { return await raw('GET', path); }
+    catch (e) { if (!(e.code === 'OFFLINE' || (e.code === 'SERVER' && e.status >= 502)) || !navigator.onLine || Date.now() + gap > until) throw e; }
+    await new Promise((ok) => setTimeout(ok, gap));
+  }
+}

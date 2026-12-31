@@ -97,7 +97,7 @@ async function out() { await auth.leave(); signIn(); }
 /** Asks the server who this is. It alone decides what is shown next. */
 async function enter(enrolled = false) {
   busy('Opening the control centre. The server can need a minute to wake.');
-  try { me.session = await api.raw('GET', '/session'); } catch (e) {
+  try { me.session = await api.patient('/session'); } catch (e) {
     if (e.code === 'MFA_REQUIRED') {
       if (!auth.hasCode()) return enrolStep();
       await auth.leave();
@@ -231,6 +231,8 @@ function start() {
 
 applyTheme();
 document.documentElement.classList.add('ready');
+// Firebase serves the same page at a second address, which the server refuses. Go to the one it knows.
+if (location.hostname.endsWith('.firebaseapp.com')) { location.replace(`https://${location.hostname.replace('.firebaseapp.com', '.web.app')}/${location.hash}`); await new Promise(() => {}); }
 busy('Starting…');
 try {
   const known = await auth.init(CONFIG.firebase);
