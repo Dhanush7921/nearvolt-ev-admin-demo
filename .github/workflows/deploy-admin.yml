@@ -1,0 +1,42 @@
+name: Deploy admin dashboard
+# Started by hand only. Settings live in the GitHub environment of the same name, so staging can never use production's.
+on:
+  workflow_dispatch:
+    inputs:
+      environment: { description: Where to publish, type: choice, options: [staging, production], default: staging }
+permissions: { contents: read }
+concurrency: { group: 'admin-${{ inputs.environment }}', cancel-in-progress: false }
+defaults: { run: { working-directory: admin } }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: admin/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          ADMIN_ENVIRONMENT: ${{ inputs.environment }}
+          ADMIN_API_URL: ${{ vars.ADMIN_API_URL }}
+          ADMIN_FIREBASE_API_KEY: ${{ vars.ADMIN_FIREBASE_API_KEY }}
+          ADMIN_FIREBASE_AUTH_DOMAIN: ${{ vars.ADMIN_FIREBASE_AUTH_DOMAIN }}
+          ADMIN_FIREBASE_PROJECT_ID: ${{ vars.ADMIN_FIREBASE_PROJECT_ID }}
+          ADMIN_FIREBASE_APP_ID: ${{ vars.ADMIN_FIREBASE_APP_ID }}
+          ADMIN_APP_CHECK_SITE_KEY: ${{ vars.ADMIN_APP_CHECK_SITE_KEY }}
+      - name: Publish to Firebase Hosting
+        env:
+          KEY: ${{ secrets.FIREBASE_HOSTING_SERVICE_ACCOUNT }}
+          PROJECT: ${{ vars.ADMIN_FIREBASE_PROJECT_ID }}
+        run: |
+          [ -n "$KEY" ] || { echo "Set the secret FIREBASE_HOSTING_SERVICE_ACCOUNT in this environment."; exit 1; }
+          umask 077; printf '%s' "$KEY" > "$RUNNER_TEMP/key.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json" npx -y firebase-tools@15 deploy --only hosting --project "$PROJECT" --non-interactive
+          rm -f "$RUNNER_TEMP/key.json"
+      - name: Check what was published
+        env:
+          SITE: ${{ vars.ADMIN_SITE_URL }}
+          API: ${{ vars.ADMIN_API_URL }}
+        run: node scripts/smoke.mjs "$SITE" "$API"

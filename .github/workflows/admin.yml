@@ -1,0 +1,25 @@
+name: Admin dashboard
+on:
+  push: { branches: [main], paths: ['admin/**', '.github/workflows/admin.yml'] }
+  pull_request: { paths: ['admin/**', '.github/workflows/admin.yml'] }
+permissions: { contents: read }
+defaults: { run: { working-directory: admin } }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: admin/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Build with stand-in settings
+        run: npm run build
+        env:
+          ADMIN_ENVIRONMENT: staging
+          ADMIN_API_URL: https://api.example.test
+          ADMIN_FIREBASE_API_KEY: stand-in
+          ADMIN_FIREBASE_AUTH_DOMAIN: stand-in.firebaseapp.com
+          ADMIN_FIREBASE_PROJECT_ID: stand-in
+          ADMIN_FIREBASE_APP_ID: '1:1:web:1'
