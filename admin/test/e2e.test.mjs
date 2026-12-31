@@ -164,6 +164,23 @@ test('when the server is gone it says so and keeps no made-up figures', { skip }
   assert.ok(await v.page.locator('table tbody tr').count() > 1); await v.ctx.close();
 });
 
+test('a server that is still waking is asked again, and a real refusal is shown at once', { skip }, async () => {
+  const v = await visit(), { page } = v; let calls = 0, mode = 'waking';
+  await v.ctx.route('**/v1/admin/session', (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fallback();
+    calls++;
+    if (mode === 'closed') return r.fulfill({ status: 503, headers: { 'access-control-allow-origin': site }, json: { error: { code: 'ADMIN_NOT_CONFIGURED', message: 'The staff area is not set up.' } } });
+    if (calls === 1) return r.abort('failed');
+    if (calls === 2) return r.fulfill({ status: 502, headers: { 'access-control-allow-origin': site }, body: 'Bad gateway' });
+    return r.fallback();
+  });
+  await v.signIn('boss'); assert.equal(calls, 3);
+  mode = 'closed'; calls = 0; await page.reload();
+  await page.getByRole('heading', { name: 'The control centre cannot be opened' }).waitFor(); await page.getByText('The staff area is not set up.').waitFor();
+  assert.equal(calls, 1); assert.equal(await page.locator('.side').count(), 0);
+  await v.ctx.close();
+});
+
 test('money work asks for a new sign-in, and a refund lands in the ledger', { skip }, async () => {
   const v = await visit({ authAge: 0 }), { page } = v;
   await v.signIn('fin'); await v.settled();
@@ -218,7 +235,7 @@ test('strangers stay out, and a new colleague must set up an authenticator app f
   await page.reload(); await page.getByRole('heading', { name: 'Sign in' }).waitFor(); await v.signIn('d3', { code: false }); await page.getByText(DENIED, { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Use another account' }).click();
   await v.signIn('someone', { code: false }); await page.getByText('Verify your email address').waitFor();
-  await page.getByRole('button', { name: 'Send the link' }).click(); await page.getByText('Link sent').waitFor(); await page.getByRole('button', { name: 'I have opened the link' }).click();
+  await page.getByRole('button', { name: 'Send the link' }).click(); await page.getByText('Link sent', { exact: true }).waitFor(); await page.getByRole('button', { name: 'I have opened the link' }).click();
   await page.locator('.qr svg').waitFor(); await page.getByText('JBSWY3DPEHPK3PXP').waitFor(); await v.shot('authenticator-set-up');
   await page.getByLabel('6-digit code').fill('123456'); await page.getByRole('button', { name: 'Finish set-up' }).click(); await page.locator('.side').waitFor();
   await page.getByRole('button', { name: 'Sign out' }).click(); await page.getByRole('heading', { name: 'Sign in' }).waitFor();
