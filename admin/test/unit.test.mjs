@@ -36,6 +36,15 @@ test('the build stops, naming what is missing, and refuses secrets and plain htt
   assert.equal(make({ ...GOOD, ADMIN_API_URL: 'http://api.example.test' }).status, 1);
   assert.equal(make({ ...GOOD, ADMIN_FIREBASE_API_KEY: 'rzp_live_x' }).status, 1);
 });
+test('staging and production open with Google only, and hold no email address', async () => {
+  for (const ADMIN_ENVIRONMENT of ['staging', 'production', 'development']) {
+    assert.equal(make({ ...GOOD, ADMIN_ENVIRONMENT }).status, 0);
+    const files = execFileSync('find', ['dist-admin/assets', '-name', 'app-*.js'], { cwd: root, encoding: 'utf8' }).trim().split('\n');
+    const text = (await Promise.all(files.map((f) => readFile(root + f, 'utf8')))).join('\n');
+    assert.equal(text.includes('Forgot password'), ADMIN_ENVIRONMENT === 'development'); assert.match(text, /Continue with Google/);
+    assert.doesNotMatch(text, /@(gmail|nearvolt)|ADMIN_EMAIL/i);
+  }
+});
 test('the source holds no internal share, no demonstration records and no way around sign-in', async () => {
   const files = execFileSync('find', ['src', '-name', '*.js'], { cwd: root, encoding: 'utf8' }).trim().split('\n');
   const text = (await Promise.all(files.map((f) => readFile(root + f, 'utf8')))).join('\n');

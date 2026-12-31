@@ -2,11 +2,11 @@
 
 The V3.0 design, connected to the real NEARVOLT server. It has no data of its own: every figure comes from `/v1/admin/…`, and when the server does not answer it says so. The demonstration in the root of this repository is separate and still uses synthetic data.
 
-**Not published yet.** Nothing in this folder runs on GitHub Pages: `src/` has to be built, and the build needs the settings below.
+**Published to staging only.** Nothing in this folder runs on GitHub Pages: `src/` has to be built, and the build needs the settings below.
 
 ## How it works
 
-- **Sign-in:** Firebase Authentication with email and password or Google, then a code from an authenticator app. The server checks the account, the staff list, the code, the age of the sign-in and the role on every request. This page decides nothing.
+- **Sign-in:** Google through Firebase Authentication, then a code from an authenticator app. The server checks the address against its `ADMIN_EMAIL`, the staff claim, the staff list, the code, the age of the sign-in and the role on every request. This page decides nothing, holds no list of addresses, and asks for no data before the server has let the account in. A refused account is signed out at once. Passwords work only in `development` builds, for the browser tests.
 - **Dangerous steps** ask for a new sign-in when the last one is older than 10 minutes.
 - **Session:** kept for one browser tab, ends after 20 minutes without use or at the server's time limit.
 - **Live data:** every 8 seconds the page asks the server whether anything was saved. If so, open views read again. The state (Live, Reconnecting, Offline) and the last sync time are always shown.
@@ -40,14 +40,14 @@ Anything outside production shows its name in a bar at the top.
 1. Merge and deploy the server version that has `/v1/admin`, and follow its `docs/ADMIN.md`: authenticator codes, first Super Admin.
 2. Firebase console: add a Web app, and in Hosting press Get started.
 3. Authentication > Settings > Authorised domains: add the dashboard's address if it is not a Firebase one.
-4. On the server set `CORS_ORIGINS` to the dashboard's exact address.
+4. On the server set `CORS_ORIGINS` to the dashboard's exact address, and `ADMIN_EMAIL` to the addresses that may open it.
 5. GitHub > Settings > Environments: make `staging` and `production` with the settings above. Ask for a reviewer on `production`.
 
 Use a separate account for staff work. The Android app cannot ask for an authenticator code, so an account with one can no longer sign in there.
 
 ## Staging from your own computer
 
-One command publishes to `nearvolt-ev-v14-staging` and adds the first Super Admin. It needs Git, Node.js 22.12 or newer, and the staging key file. It refuses the key of any other project. Clone the two repositories next to each other as `dashboard` and `backend`, then in `dashboard/admin` run `node scripts/staging.mjs "C:\path\staging-key.json"`.
+One command publishes to `nearvolt-ev-v14-staging`, connects `admin-staging.nearvoltev.com` (it prints the DNS records and changes none) and adds the first Super Admin. It needs Git, Node.js 22.12 or newer, and the staging key file. It refuses the key of any other project. Clone the two repositories next to each other as `dashboard` and `backend`, then in `dashboard/admin` run `node scripts/staging.mjs "C:\path\staging-key.json"`.
 
 ## Deploy
 

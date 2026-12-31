@@ -14,8 +14,10 @@ import { finance, payouts, transactions } from './views/money.js';
 import { drivers, hosts } from './views/people.js';
 import { cases, operations } from './views/work.js';
 
-/* global __CONFIG__ */
+/* global __CONFIG__, __PASSWORD__ */
+// __PASSWORD__ is true only in development builds. Staging and production open with Google only, and the server refuses anything else.
 const CONFIG = __CONFIG__;
+const DENIED = 'Access denied: This account is not authorized for the NEARVOLT EV Admin Portal.';
 const ROUTES = [
   ['overview', 'Executive overview', 'Operations', overview, 'dashboard.read'], ['command', 'Vizag command centre', 'Operations', command, 'dashboard.read'], ['hosts', 'Host management', 'Operations', hosts, 'hosts.read'], ['drivers', 'Driver management', 'Operations', drivers, 'users.read'], ['operations', 'Charging operations', 'Operations', operations, 'bookings.read'], ['cases', 'Support and safety', 'Operations', cases, 'cases.read', 'incidents.read'],
   ['finance', 'Profit and loss', 'Finance', finance, 'money.read'], ['transactions', 'Transactions', 'Finance', transactions, 'ledger.read'], ['payouts', 'Host payouts', 'Finance', payouts, 'ledger.read'],
@@ -67,7 +69,9 @@ const CODE = { name: 'code', label: '6-digit code', type: 'text', inputmode: 'nu
 
 function signIn(message, tone = 'warn') {
   const next = async (r) => (r.resolver ? codeStep(r.resolver) : enter());
-  entry(1, 'Sign in', null, message ? h('div', { class: `notice ${tone}`, role: 'status' }, message) : null,
+  const note = message ? h('div', { class: `notice ${tone}`, role: 'status' }, message) : null;
+  if (!__PASSWORD__) return entry(1, 'Sign in', 'Use the Google account that was authorised for this portal.', note, stepForm([], 'Continue with Google', async () => next(await auth.withGoogle())));
+  return entry(1, 'Sign in', null, note,
     stepForm([{ name: 'email', label: 'Email address', type: 'email', required: true, autocomplete: 'username' }, { name: 'password', label: 'Password', type: 'password', required: true, autocomplete: 'current-password' }], 'Continue', async (v) => next(await auth.withPassword(v.email, v.password)),
       other('Continue with Google', async () => next(await auth.withGoogle())),
       other('Forgot password', async ([email]) => { if (!email.check()) return email.el.focus(); await auth.resetPassword(email.value).catch((e) => { if (e.code !== 'auth/user-not-found') throw e; }); toast('Check your email', 'If the address has an account, a link to set a new password is on its way.'); return null; })));
@@ -87,6 +91,8 @@ async function enrolStep() {
     h('p', { class: 'muted small' }, 'Cannot scan? Type this key: ', h('code', { class: 'secret' }, s.key)),
     stepForm([CODE], 'Finish set-up', async (v) => { await auth.enrol(s.secret, v.code); await auth.token(true); await enter(true); }, other('Use another account', out)));
 }
+/** For an account the server refused. It is signed out before this is shown. */
+function denied() { entry(1, 'No access', null, h('div', { class: 'notice bad', role: 'alert' }, DENIED), h('p', { class: 'muted small' }, 'You have been signed out. The attempt was recorded.'), h('button', { class: 'btn primary xl', type: 'button', onclick: () => signIn() }, 'Use another account')); }
 async function out() { await auth.leave(); signIn(); }
 /** Asks the server who this is. It alone decides what is shown next. */
 async function enter(enrolled = false) {
@@ -97,7 +103,7 @@ async function enter(enrolled = false) {
       await auth.leave();
       return signIn(enrolled ? 'Your authenticator app is set up. Sign in with a code from it.' : 'Sign in again and enter a code from your authenticator app.', enrolled ? '' : 'warn');
     }
-    if (e.code === 'ADMIN_ONLY') { const who = auth.user()?.email; await auth.leave(); return entry(1, 'No access', `${who ?? 'This account'} is not on the staff list. A Super Admin can add it. The attempt was recorded.`, h('button', { class: 'btn primary xl', type: 'button', onclick: () => signIn() }, 'Use another account')); }
+    if (e.code === 'ADMIN_ONLY') { await auth.leave(); return denied(); }
     if (e.code === 'ADMIN_SESSION_EXPIRED' || e.code === 'UNAUTHENTICATED') { await auth.leave(); return signIn('Your session has ended. Sign in again.'); }
     return entry(1, 'The control centre cannot be opened', e.message, h('p', { class: 'muted small' }, e.requestId ? `Request ${e.requestId}.` : ''), h('button', { class: 'btn primary xl', type: 'button', onclick: () => enter() }, 'Try again'), h('button', { class: 'btn ghost', type: 'button', onclick: () => out() }, 'Sign out'));
   }
@@ -115,7 +121,7 @@ function reauth() {
     const next = async (r) => { if (!r.resolver) return finish(); box.replaceChildren(h('p', { class: 'muted' }, 'Now the code from your authenticator app.'), stepForm([CODE], 'Confirm', async (v) => { await auth.withCode(r.resolver, v.code); await finish(); })); return box.querySelector('input').focus(); };
     const google = other('Confirm with Google', async () => next(await auth.againWithGoogle()));
     box.replaceChildren(h('p', { class: 'muted' }, 'This changes something important, and your last sign-in was more than 10 minutes ago.'),
-      auth.usesPassword() ? stepForm([{ name: 'password', label: 'Password', type: 'password', required: true, autocomplete: 'current-password' }], 'Continue', async (v) => next(await auth.againWithPassword(v.password)), ...(auth.usesGoogle() ? [google] : [])) : stepForm([], 'Confirm with Google', async () => next(await auth.againWithGoogle())));
+      __PASSWORD__ && auth.usesPassword() ? stepForm([{ name: 'password', label: 'Password', type: 'password', required: true, autocomplete: 'current-password' }], 'Continue', async (v) => next(await auth.againWithPassword(v.password)), ...(auth.usesGoogle() ? [google] : [])) : stepForm([], 'Confirm with Google', async () => next(await auth.againWithGoogle())));
   });
   return proving;
 }
@@ -124,12 +130,12 @@ function reauth() {
 const IDLE = 20 * 60_000, WARN = 2 * 60_000;
 let lastTouch = 0, watch = null, warning = null;
 for (const e of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(e, () => { if (!warning) lastTouch = Date.now(); }, { passive: true, capture: true });
-async function end(message, tell = true) {
+async function end(message, tell = true, refused = false) {
   if (!me.session) return;
   if (tell) await api.raw('POST', '/session/end').catch(() => {});
   me.session = null; sync.stop(); clearInterval(watch); forget(); warning = null;
   document.querySelectorAll('.modal-wrap, .toasts, .print-only').forEach((e) => e.remove());
-  await auth.leave(); signIn(message, message ? 'warn' : '');
+  await auth.leave(); return refused ? denied() : signIn(message, message ? 'warn' : '');
 }
 function guard() {
   const now = Date.now();
@@ -228,7 +234,7 @@ document.documentElement.classList.add('ready');
 busy('Starting…');
 try {
   const known = await auth.init(CONFIG.firebase);
-  api.connect(CONFIG.api, { token: auth.token, appCheck: auth.appCheckToken, reauth, ended: (message) => void end(message, false) });
+  api.connect(CONFIG.api, { token: auth.token, appCheck: auth.appCheckToken, reauth, ended: (message, code) => void end(message, false, code === 'ADMIN_ONLY') });
   await (known ? enter() : signIn());
 } catch (e) {
   console.error(e);

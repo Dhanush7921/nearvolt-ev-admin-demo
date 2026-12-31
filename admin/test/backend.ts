@@ -16,7 +16,7 @@ security.verifyUser = async (t, strict) => {
   if (t.split('.').length !== 3) return plain(t, strict);
   const p = JSON.parse(Buffer.from(t.split('.')[1]!, 'base64url').toString());
   if (p.exp * 1000 < Date.now()) throw new Error('expired');
-  return { uid: p.sub, email: p.email, contactVerified: true, admin: p.role === 'admin', mfa: p.firebase?.sign_in_second_factor === 'totp', authTime: p.auth_time };
+  return { uid: p.sub, email: p.email, contactVerified: true, emailVerified: p.email_verified === true, provider: p.firebase?.sign_in_provider ?? '', admin: p.role === 'admin', mfa: p.firebase?.sign_in_second_factor === 'totp', authTime: p.auth_time };
 };
 const accounts = security.accounts.bind(security);
 security.accounts = async (ids) => (await accounts(ids)).map((a) => ({ ...a, mfa: authenticator.has(a.uid) }));

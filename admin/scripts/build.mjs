@@ -25,7 +25,7 @@ const out = at('dist-admin');
 await rm(out, { recursive: true, force: true }); await mkdir(out);
 const r = await build({
   entryPoints: [at('src/main.js')], outdir: `${out}/assets`, bundle: true, splitting: true, format: 'esm', target: 'es2022', minify: true, metafile: true, legalComments: 'linked', entryNames: 'app-[hash]', chunkNames: 'part-[hash]', assetNames: '[name]-[hash]', publicPath: '/assets',
-  loader: { '.svg': 'file', '.woff': 'file' }, define: { __CONFIG__: JSON.stringify(config) }, logLevel: 'warning',
+  loader: { '.svg': 'file', '.woff': 'file' }, define: { __CONFIG__: JSON.stringify(config), __PASSWORD__: String(environment === 'development') }, logLevel: 'warning',
 });
 const [js, o] = Object.entries(r.metafile.outputs).find(([, x]) => x.entryPoint?.endsWith('src/main.js'));
 const url = (p) => `/assets/${p.split('/').at(-1)}`;

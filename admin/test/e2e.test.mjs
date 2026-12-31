@@ -73,6 +73,8 @@ async function visit({ width = 1440, height = 900, authAge = 0, theme = 'dark', 
   const kpi = (label) => page.locator('.kpi', { has: page.locator('.kpi-label', { hasText: new RegExp(`^${label}$`) }) }).locator('b').first().innerText();
   return { ctx, page, problems, known, signIn, go, settled, kpi, shot: (name) => shots && page.screenshot({ path: `${shots}/${name}.png` }) };
 }
+const DENIED = 'Access denied: This account is not authorized for the NEARVOLT EV Admin Portal.';
+const signedIn = (page) => page.evaluate(() => Object.keys(sessionStorage).some((k) => k.startsWith('firebase:authUser')));
 const VIEWS = ['overview', 'command', 'hosts', 'drivers', 'operations', 'cases', 'finance', 'transactions', 'payouts', 'reports', 'catalogue', 'volt', 'pricing', 'security', 'launch', 'notifications'];
 
 test('sign-in needs the right password and the code, then shows the real figures', { skip }, async () => {
@@ -209,7 +211,11 @@ test('reports download as CSV and Excel, with formulas disarmed', { skip }, asyn
 
 test('strangers stay out, and a new colleague must set up an authenticator app first', { skip }, async () => {
   const v = await visit({ people: { d3: { claim: false, verified: true }, someone: { claim: true, verified: false } } }), { page } = v;
-  await v.signIn('d3', { code: false }); await page.getByText('is not on the staff list').waitFor(); assert.equal(await page.locator('.side').count(), 0);
+  const asked = []; page.on('request', (r) => r.url().startsWith(`http://localhost:${API}/`) && r.method() !== 'OPTIONS' && asked.push(new URL(r.url()).pathname));
+  await v.signIn('d3', { code: false }); await page.getByText(DENIED, { exact: true }).waitFor(); assert.equal(await page.locator('.side').count(), 0);
+  // The one question asked was "who is this?". No figures were requested, and nothing is left that could sign in again.
+  assert.deepEqual(asked, ['/v1/admin/session']); assert.equal(await signedIn(page), false); await v.shot('access-denied');
+  await page.reload(); await page.getByRole('heading', { name: 'Sign in' }).waitFor(); await v.signIn('d3', { code: false }); await page.getByText(DENIED, { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Use another account' }).click();
   await v.signIn('someone', { code: false }); await page.getByText('Verify your email address').waitFor();
   await page.getByRole('button', { name: 'Send the link' }).click(); await page.getByText('Link sent').waitFor(); await page.getByRole('button', { name: 'I have opened the link' }).click();
@@ -218,6 +224,12 @@ test('strangers stay out, and a new colleague must set up an authenticator app f
   await page.getByRole('button', { name: 'Sign out' }).click(); await page.getByRole('heading', { name: 'Sign in' }).waitFor();
   await page.reload(); await page.getByRole('heading', { name: 'Sign in' }).waitFor();
   assert.deepEqual(v.problems, []); await v.ctx.close();
+});
+
+test('losing access while the dashboard is open closes it at once', { skip }, async () => {
+  const v = await visit(); await v.signIn('boss'); await v.settled();
+  await v.page.route(`http://localhost:${API}/v1/admin/pulse`, (r) => r.fulfill({ status: 403, json: { error: { code: 'ADMIN_ONLY', message: DENIED } }, headers: { 'access-control-allow-origin': site } }));
+  await v.page.getByText(DENIED, { exact: true }).waitFor({ timeout: 20_000 }); assert.equal(await v.page.locator('.side, .kpi').count(), 0); assert.equal(await signedIn(v.page), false); await v.ctx.close();
 });
 
 test('a session past its limit ends', { skip }, async () => {
